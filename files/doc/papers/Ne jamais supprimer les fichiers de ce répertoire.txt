@@ -1,0 +1,4 @@
+-----------------
+NB:
+---------------------
+Ne jamais supprimer les fichiers de ce répertoire

@@ -1,0 +1,158 @@
+1. Install PyInstaller
+$ pip install pyinstaller
+
+2. Créer exécutable 
+$ pyinstaller --onefile --add-data "database:database" --add-data "factures:factures" --add-data "files:files" --icon=files/img/icones/logo.ico --name sama_shop main.py
+----------------------------------------------------------------------------------------------------------
+                <<< IMPORTANT AUSSI >>> 
+# Pour créer un exécutable sans fenêtre de console, utilisez le paramètre --noconsole (ou --windowed)
+----------------------------------------------------------------------------------------------------------
+$ pyinstaller --onefile --add-data "database:database" --add-data "factures:factures" --add-data "files:files" --icon=files/img/icones/logo.ico --name sama_shop --windowed main.py
+
+
+# Pour exclure le bilblio en conflit (PyQt5 et PySide6)
+$ pyinstaller --onefile --add-data "database:database" --add-data "factures:factures" --add-data "files:files" --icon=files/img/icones/logo.ico --name sama_shop --exclude-module PyQt5 --exclude-module PySide6 --windowed main.py
+
+
+3. Créer script créateur du paquet deb build_deb.sh
+--------------------------------------------------------------------------------------------------------------------------
+#!/bin/bash
+
+# Variables de configuration du paquet
+PACKAGE_NAME="sama_shop"
+VERSION="1.0"
+ARCH="all"
+DESCRIPTION="Gérez votre Business de manière intelligente!"
+MAINTAINER="Aliou Mbengue <mbengue.tech@gmail.com>"
+
+# Chemins du paquet
+BUILD_DIR="${PACKAGE_NAME}_${VERSION}"
+DEBIAN_DIR="${BUILD_DIR}/DEBIAN"
+BIN_DIR="${BUILD_DIR}/usr/bin"
+ICON_DIR="${BUILD_DIR}/usr/share/icons/hicolor/48x48/apps"
+DESKTOP_DIR="${BUILD_DIR}/usr/share/applications"
+INSTALL_DIR="${BUILD_DIR}/usr/share/${PACKAGE_NAME}"
+APPDATA_DIR="${BUILD_DIR}/home/$USER/.local/share/${PACKAGE_NAME}"
+USERDOCUMENTS_DIR="${BUILD_DIR}/home/$USER/Documents/${PACKAGE_NAME}/factures"
+
+# Créer les répertoires nécessaires pour le paquet
+mkdir -p "${DEBIAN_DIR}"
+mkdir -p "${BIN_DIR}"
+mkdir -p "${ICON_DIR}"
+mkdir -p "${DESKTOP_DIR}"
+mkdir -p "${INSTALL_DIR}/files"
+mkdir -p "${APPDATA_DIR}/database"
+mkdir -p "${APPDATA_DIR}/files/img/customers"
+mkdir -p "${APPDATA_DIR}/files/img/products"
+mkdir -p "${USERDOCUMENTS_DIR}"
+
+# Copier l'exécutable
+# Remplacez "path/to/your_executable" par le chemin de votre fichier exécutable
+cp "dist/sama_shop" "${BIN_DIR}/${PACKAGE_NAME}"
+
+# Copier l'icône
+# Remplacez "path/to/your_icon.ico" par le chemin de votre icône
+cp "files/img/icones/logo.ico" "${ICON_DIR}/${PACKAGE_NAME}.ico"
+
+# Copier le répertoire "files/" dans le répertoire d'installation
+# Remplacez "path/to/your_files_directory" par le chemin du répertoire files
+cp -r "files"/* "${INSTALL_DIR}/files/"
+
+# Rendre l'exécutable exécutable
+chmod +x "${BIN_DIR}/${PACKAGE_NAME}"
+
+# Créer le fichier de contrôle (metadata du paquet DEB)
+echo "Création du paquet DEBIAN: ${PACKAGE_NAME}_${VERSION}.deb .... "
+cat <<EOF > "${DEBIAN_DIR}/control"
+Package: ${PACKAGE_NAME}
+Version: ${VERSION}
+Architecture: ${ARCH}
+Maintainer: ${MAINTAINER}
+Description: ${DESCRIPTION}
+EOF
+
+# Créer le fichier .desktop pour l'intégration dans le menu des applications
+cat <<EOF > "${DESKTOP_DIR}/${PACKAGE_NAME}.desktop"
+[Desktop Entry]
+Name=SamaShop
+Comment=Gérez votre Business de manière intelligente!
+Exec=/usr/bin/${PACKAGE_NAME}
+Icon=/usr/share/icons/hicolor/48x48/apps/${PACKAGE_NAME}.ico
+Terminal=false
+Type=Application
+Categories=Graphics;Utility;
+EOF
+
+# Construire le paquet .deb
+dpkg-deb --build "${BUILD_DIR}"
+
+# Nettoyer le répertoire temporaire
+rm -rf "${BUILD_DIR}"
+
+echo "Paquet .deb créé avec succès : ${PACKAGE_NAME}_${VERSION}.deb"
+
+
+--------------------------------------------------------------------------------------------------------------------------
+
+4. Créer le paquet sama_shop_installer.deb
+$ sudo chmod build_deb.sh +x
+$ ./build_deb.sh
+
+5. Instal;lation du paquet
+$ sudo dpkg --install sama_shop_installer.deb
+
+[UNINSTLL]
+$ sudo dpkg --remove sama_shop_installer.deb
+
+
+
+
+---------------------------------------------------------------------------------------------
+[PROBLÈME AVEC LE MODULE PIL (pillow) et ImageTk ]
+
+_ Créer un un fichier hooks/hook-pil.py (pour PIL) et y ajouter:
+--------------------------------------------------------------------------------
+from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+
+# Collecter les données et sous-modules nécessaires
+datas = collect_data_files('PIL')
+hiddenimports = collect_submodules('PIL')
+--------------------------------------------------------------------------------
+_ Créer un un fichier hooks/hook-PIL.ImageTk.py (pour PIL.ImageTk) et y ajouter:
+--------------------------------------------------------------------------------
+from PyInstaller.utils.hooks import collect_submodules, collect_data_files
+
+# Collecter les sous-modules et fichiers nécessaires pour PIL.ImageTk
+hiddenimports = collect_submodules('PIL.ImageTk')
+datas = collect_data_files('PIL.ImageTk')
+
+# Ajouter explicitement le fichier _tkinter_finder
+hiddenimports.append('PIL._tkinter_finder')
+
+--------------------------------------------------------------------------------
+_ Modifier le fichier imgfastedit.spec et ajouter _
+_____ à l'entête:
+--------------------------------------------------------------------------------
+from PyInstaller.utils.hooks import collect_all
+
+# Collecte des données, binaires et hiddenimports pour PIL
+datas, binaries, hiddenimports = collect_all('PIL')
+
+# Ajoutez explicitement tkinter et le finder de _tkinter
+hiddenimports.append('PIL._tkinter_finder')
+hiddenimports.append('tkinter')
+
+__ Dans le même fichier, ajoutez ausso dans :
+a = Analysis(
+        ...
+        hookspath=['hooks'],  # Indiquer votre répertoire de hooks à la place de 'hooks' si nécessaire
+        ...
+        )
+--------------------------------------------------------------------------------
+_ Recompiler avec:
+$ pyinstaller --clean sama_shop.spec
+
+_ Ou recommencer l'installation
+$ pyinstaller --onefile --add-data "database:database" --add-data "factures:factures" --add-data "files:files" --icon=files/img/icones/logo.ico --name sama_shop --exclude-module PyQt5 --exclude-module PySide6 --additional-hooks-dir hooks --windowed main.py
+
+
